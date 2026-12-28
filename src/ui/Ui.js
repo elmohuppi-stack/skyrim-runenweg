@@ -87,7 +87,7 @@ export class Ui {
     ).join('');
     this.show(
       tab,
-      `<section class="box window"><h1 class="game-title">Ritter Wackelhelm</h1><nav class="tabs" role="tablist">${tabs}</nav><div class="tab-body" role="tabpanel">${body}</div><div class="row footer"><button data-act="close">Weiterspielen</button><a class="button-link" href="https://games.elmarhepp.de/">Spieleübersicht</a></div></section>`,
+      `<section class="box window"><h1 class="game-title">Ritter Wackelhelm</h1><nav class="tabs" role="tablist">${tabs}</nav><div class="tab-body" role="tabpanel">${body}</div><div class="row footer"><button data-act="close">Weiterspielen</button><a class="button-link" href="https://games.elmarhepp.de/">Spieleübersicht</a><span class="legal"><a href="https://elmarhepp.de/impressum" target="_blank" rel="noopener">Impressum</a> · <a href="https://games.elmarhepp.de/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></span></div></section>`,
     );
     this.root.querySelector('.tab-body').scrollTop = scroll ?? 0;
   }

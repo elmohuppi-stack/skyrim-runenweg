@@ -330,6 +330,14 @@ body {
 #panels .footer {
   margin: 10px 0 0;
 }
+#panels .legal {
+  align-self: center;
+  margin-left: auto;
+  font-size: 13px;
+}
+#panels .legal a {
+  color: inherit;
+}
 #panels .keys-columns {
   columns: 2 280px;
   column-gap: 24px;
