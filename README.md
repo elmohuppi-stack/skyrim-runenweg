@@ -100,6 +100,10 @@ Das Skript erzeugt nur fehlende oder geänderte Zeilen und entfernt veraltete. E
 
 Inventar, Aufgaben, Karte, Spielstände, Aussehen, Einstellungen und die Tastenübersicht sind Reiter eines gemeinsamen Fensters. Die Welt steht still, solange es offen ist; die Einblendung mit H hält das Spiel nicht an.
 
+### Handy
+
+Auf Touch-Geräten blendet `public/touch.js` eine Steuerung ein: Stick links, rechts wischen zum Umsehen, Knöpfe für die Aktionen. Sie erzeugt Tasten- und Mausereignisse und bildet die Maus-Sperre nach, der Spielcode bleibt unverändert. Die Belegung steht oben in der Datei. Am Desktop mit `?touch=1` testen. Wer Tasten ändert oder hinzufügt, führt sie dort nach.
+
 ## Projektstruktur (geplant)
 
 ```
