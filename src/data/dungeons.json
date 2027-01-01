@@ -8,13 +8,13 @@
       "leaveLabel": "Höhle verlassen",
       "entrance": { "x": -16, "z": -62, "kind": "cave" },
       "theme": {
-        "sky": "#0d0b0a",
+        "sky": "#0b0807",
         "floor": "#5b5048",
         "wall": "#6e6259",
         "hemi": 1.5,
         "sun": 0,
-        "fogNear": 14,
-        "fogFar": 46
+        "fogNear": 12,
+        "fogFar": 42
       },
       "keyItem": "schluessel_hoehle",
       "traps": { "style": "spikes", "damage": 14, "period": 3.2, "active": 1.1 },
@@ -51,13 +51,13 @@
       "leaveLabel": "Gruft verlassen",
       "entrance": { "x": -52, "z": 46, "kind": "crypt" },
       "theme": {
-        "sky": "#070a10",
+        "sky": "#060c10",
         "floor": "#3f4652",
         "wall": "#515b6b",
         "hemi": 1.4,
         "sun": 0,
-        "fogNear": 14,
-        "fogFar": 46
+        "fogNear": 10,
+        "fogFar": 40
       },
       "keyItem": "schluessel_gruft",
       "traps": { "style": "flames", "damage": 18, "period": 3.6, "active": 1.3 },
