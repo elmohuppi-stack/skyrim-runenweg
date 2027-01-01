@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { parseDungeon, CELL } from './DungeonLayout.js';
+import { buildShell, buildFires, buildMotes } from './Scenery.js';
+import { buildDecor } from './Decor.js';
+import { STYLES } from './styles.js';
+import { stoneTexture } from './textures.js';
 import { flagFor, gateOpen, trapState, onTrap } from './DungeonRules.js';
 import { Chest } from '../world/Chest.js';
 import { Enemy } from '../combat/Enemy.js';
@@ -39,6 +43,7 @@ export class Dungeon {
     this.time = 0;
 
     const { layout } = this;
+    this.style = STYLES[def.id];
     this.colliders = [...layout.walls];
     // Blick beim Eintreten: nach Norden, vom Eingang weg.
     // Eine Zelle vor der Tür, damit die Kamera hinter der Figur Platz hat.
@@ -181,7 +186,8 @@ export class Dungeon {
       const { phase, cycle } = trapState(this.time, trap, config);
       const height = phase === 'up' ? 1 : phase === 'warn' ? 0.25 : 0;
       trap.height += (height - trap.height) * (1 - Math.exp(-25 * dt));
-      trap.spikes.scale.y = Math.max(0.001, trap.height);
+      const flicker = trap.flames ? 1 + Math.sin(this.time * 17 + trap.x) * 0.14 : 1;
+      trap.spikes.scale.y = Math.max(0.001, trap.height * flicker);
       trap.spikes.visible = trap.height > 0.02;
       // Jeder Durchlauf trifft höchstens einmal.
       if (phase === 'up' && trap.lastHit !== cycle && onTrap(trap, player)) {
@@ -195,6 +201,8 @@ export class Dungeon {
     }
     for (const key of this.keys) key.mesh.rotation.y += dt * 2;
     this.#moveLights(player);
+    this.fires.update(this.time);
+    this.motes.update(this.time, player);
     return hit;
   }
 
@@ -204,7 +212,7 @@ export class Dungeon {
     const near = [...this.layout.torches].sort((a, b) => dist(a) - dist(b));
     this.lights.forEach((light, i) => {
       const t = near[i];
-      light.intensity = t ? 14 + Math.sin(this.time * 9 + i * 2.1) * 1.5 : 0;
+      light.intensity = t ? 16 + Math.sin(this.time * 9 + i * 2.1) * 2 : 0;
       if (t) light.position.set(t.x, 2.1, t.z);
     });
   }
@@ -216,46 +224,30 @@ export class Dungeon {
     return mesh;
   }
 
-  /** Boden und Wände. */
+  /** Boden, Wände, Ausstattung und der Ausgang. */
   #buildShell() {
-    const { cols, rows, walls } = this.layout;
-    const floor = this.#mesh(
-      new THREE.PlaneGeometry(cols * CELL, rows * CELL),
-      new THREE.MeshStandardMaterial({ color: this.theme.floor, roughness: 0.95 }),
-      0,
-      0,
-      0,
-    );
-    floor.rotation.x = -Math.PI / 2;
-    floor.receiveShadow = true;
+    this.root.add(buildShell(this.layout, this.style), buildDecor(this.layout));
+    this.motes = buildMotes(this.style);
+    this.root.add(this.motes.points);
 
-    const geo = new THREE.BoxGeometry(1, 1, 1);
-    const mesh = new THREE.InstancedMesh(
-      geo,
-      new THREE.MeshStandardMaterial({ roughness: 0.9, flatShading: true }),
-      walls.length,
-    );
-    const matrix = new THREE.Matrix4();
-    const base = new THREE.Color(this.theme.wall);
-    walls.forEach((w, i) => {
-      matrix.makeScale(w.hw * 2, WALL_HEIGHT, w.hd * 2).setPosition(w.x, WALL_HEIGHT / 2, w.z);
-      mesh.setMatrixAt(i, matrix);
-      // Leicht wechselnde Helligkeit, damit die Blöcke als Mauerwerk lesbar sind.
-      mesh.setColorAt(i, base.clone().multiplyScalar(0.85 + ((i * 7) % 5) * 0.07));
-    });
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    this.root.add(mesh);
-
-    // Helle Türöffnung am Eingang, damit der Ausgang erkennbar ist.
+    // Helle Türöffnung mit Steinbogen am Eingang, damit der Ausgang erkennbar ist.
     const { x, z } = this.layout.start;
+    const wallZ = z + CELL / 2;
     this.#mesh(
-      new THREE.PlaneGeometry(1.6, 2.4),
+      new THREE.PlaneGeometry(1.5, 2.4),
       new THREE.MeshBasicMaterial({ color: '#cfe8ff' }),
       x,
       1.2,
-      z + CELL / 2 - 0.02,
+      wallZ - 0.4,
     ).rotation.y = Math.PI;
+    const stone = new THREE.MeshStandardMaterial({
+      color: this.style.wall,
+      map: stoneTexture('rock'),
+      roughness: 0.9,
+    });
+    const post = new THREE.BoxGeometry(0.4, 2.6, 0.7);
+    for (const side of [-0.95, 0.95]) this.#mesh(post, stone, x + side, 1.3, wallZ - 0.35);
+    this.#mesh(new THREE.BoxGeometry(2.5, 0.45, 0.8), stone, x, 2.72, wallZ - 0.35);
   }
 
   /** Verschlossene Tür (Holz) oder Gittertor (Eisenstäbe). */
@@ -283,7 +275,16 @@ export class Dungeon {
       slab(width, 0.15, 0, 2.6);
       slab(width, 0.15, 0, 0.8);
     } else {
-      slab(width, WALL_HEIGHT, 0, WALL_HEIGHT / 2);
+      // Bretter und quer darüber Eisenbänder.
+      const planks = Math.round(width / 0.45);
+      for (let i = 0; i < planks; i++) {
+        slab(width / planks - 0.04, WALL_HEIGHT, -width / 2 + ((i + 0.5) * width) / planks, 1.75);
+      }
+      const iron = new THREE.MeshStandardMaterial({ color: '#2d2a28', metalness: 0.6 });
+      for (const y of [0.6, 2.5]) {
+        const band = new THREE.BoxGeometry(alongX ? width : 0.38, 0.16, alongX ? 0.38 : width);
+        this.#mesh(band, iron, 0, y, 0, group);
+      }
       const lock = new THREE.MeshStandardMaterial({ color: '#e8c24a', metalness: 0.7 });
       const size = new THREE.BoxGeometry(alongX ? 0.35 : 0.45, 0.45, alongX ? 0.45 : 0.35);
       this.#mesh(size, lock, 0, 1.3, 0, group);
@@ -328,33 +329,36 @@ export class Dungeon {
     const plate = new THREE.MeshStandardMaterial({ color: '#2b2724', roughness: 0.7 });
     this.#mesh(new THREE.BoxGeometry(CELL * 0.92, 0.04, CELL * 0.92), plate, def.x, 0.02, def.z);
     const material = flames
-      ? new THREE.MeshBasicMaterial({ color: '#ff8a2a', transparent: true, opacity: 0.85 })
+      ? new THREE.MeshBasicMaterial({
+          color: '#ff6a10',
+          transparent: true,
+          opacity: 0.4,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false,
+        })
       : new THREE.MeshStandardMaterial({ color: '#c3cad3', metalness: 0.6, roughness: 0.35 });
     const geometry = new THREE.ConeGeometry(flames ? 0.24 : 0.12, flames ? 1.4 : 0.8, 6);
     geometry.translate(0, flames ? 0.7 : 0.4, 0);
     const spikes = new THREE.InstancedMesh(geometry, material, 16);
     const matrix = new THREE.Matrix4();
     for (let i = 0; i < 16; i++) {
+      // Flammen züngeln verschieden hoch, Stacheln stehen gleichmäßig.
+      const h = flames ? 0.55 + ((i * 7) % 5) * 0.14 : 1;
+      matrix.makeScale(1, h, 1);
       matrix.setPosition(((i % 4) - 1.5) * 0.55, 0, (Math.floor(i / 4) - 1.5) * 0.55);
       spikes.setMatrixAt(i, matrix);
     }
     spikes.position.set(def.x, 0, def.z);
     spikes.visible = false;
     this.root.add(spikes);
-    return { x: def.x, z: def.z, offset: def.offset, spikes, height: 0, lastHit: -1 };
+    return { x: def.x, z: def.z, offset: def.offset, flames, spikes, height: 0, lastHit: -1 };
   }
 
   #createTorches() {
-    const wood = new THREE.MeshStandardMaterial({ color: '#5a3b22' });
-    const fire = new THREE.MeshBasicMaterial({ color: '#ffb347' });
-    const stick = new THREE.CylinderGeometry(0.06, 0.08, 1.4, 6);
-    const flame = new THREE.ConeGeometry(0.16, 0.4, 7);
-    for (const t of this.layout.torches) {
-      this.#mesh(stick, wood, t.x, 0.7, t.z);
-      this.#mesh(flame, fire, t.x, 1.6, t.z);
-    }
+    this.fires = buildFires(this.layout.torches, this.style);
+    this.root.add(this.fires.group);
     this.lights = Array.from({ length: LIGHT_POOL }, () => {
-      const light = new THREE.PointLight('#ffa24a', 0, 16, 1.4);
+      const light = new THREE.PointLight(this.style.light, 0, 17, 1.3);
       this.root.add(light);
       return light;
     });
