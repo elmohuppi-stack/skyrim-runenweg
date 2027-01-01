@@ -17,6 +17,9 @@ const CONFIG = {
   ],
   css: `#panels { z-index: 6; }
   #hint, #keyhelp, #fps { display: none !important; }
+  @media (orientation: landscape) {
+    #clock { top: 10px; right: auto; left: 50%; transform: translateX(-50%); }
+  }
   @media (orientation: portrait) {
     #tc .top { top: calc(96px + env(safe-area-inset-top)); }
     #panels .box.window li { flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
@@ -32,6 +35,15 @@ const CONFIG = {
   const forced = /[?&]touch=1\b/.test(location.search);
   const isTouch = forced || (navigator.maxTouchPoints > 0 && matchMedia('(pointer: coarse)').matches);
   if (!isTouch) return;
+
+  // Vollbild blendet Adress- und Statusleiste aus. Der Browser erlaubt es nur nach einer
+  // Berührung; nach dem Verlassen oder Neuladen holt es die nächste zurück.
+  // iPhones kennen das für Webseiten nicht, dort bleibt alles wie es ist.
+  addEventListener('touchend', (e) => {
+    const root = document.documentElement;
+    if (document.fullscreenElement || !root.requestFullscreen || e.target.closest?.('a')) return;
+    root.requestFullscreen({ navigationUI: 'hide' })?.catch(() => {});
+  }, { capture: true, passive: true });
 
   // Handys kennen keine Maus-Sperre; das Spiel bekommt eine nachgebildete.
   let locked = null;
