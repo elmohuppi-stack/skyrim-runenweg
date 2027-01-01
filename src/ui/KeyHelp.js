@@ -7,7 +7,8 @@ export const KEY_SECTIONS = [
   {
     title: 'Laufen',
     rows: [
-      ['W A S D / Pfeile', 'vor, links, zurück, rechts'],
+      ['W S / Pfeile', 'vor, zurück'],
+      ['A D / Pfeile', 'Sicht nach links, rechts drehen'],
       ['Maus', 'Kamera drehen (erst ins Spiel klicken)'],
       ['Umschalt', 'sprinten (kostet Ausdauer)'],
       ['C', 'schleichen ein / aus'],

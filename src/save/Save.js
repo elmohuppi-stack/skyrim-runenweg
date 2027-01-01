@@ -10,8 +10,16 @@ export const SAVE_FORMAT = 1;
  * @param {number} [now=Date.now()]
  * @param {number | null} [timeElapsed=null] Spielzeit in Sekunden (DayCycle.elapsed).
  * @param {string | null} [area=null] ID des Dungeons, in dem die Figur steht; null = Insel.
+ * @param {string | null} [thumb=null] Vorschaubild als Data-URL.
  */
-export function buildSave(state, player, now = Date.now(), timeElapsed = null, area = null) {
+export function buildSave(
+  state,
+  player,
+  now = Date.now(),
+  timeElapsed = null,
+  area = null,
+  thumb = null,
+) {
   return {
     format: SAVE_FORMAT,
     savedAt: now,
@@ -25,6 +33,7 @@ export function buildSave(state, player, now = Date.now(), timeElapsed = null, a
     },
     // Ältere Stände ohne „time“ bleiben gültig, siehe savedTime().
     ...(timeElapsed === null ? {} : { time: { elapsed: timeElapsed } }),
+    ...(thumb === null ? {} : { thumb }),
   };
 }
 

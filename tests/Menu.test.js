@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { MENU_CODES, TABS, menuKey } from '../src/ui/Menu.js';
+import { MENU_CODES, TABS, menuKey, pausesWorld } from '../src/ui/Menu.js';
 import { KEY_SECTIONS, keyHelpHtml } from '../src/ui/KeyHelp.js';
 
 describe('Menütasten', () => {
@@ -35,5 +35,28 @@ describe('Tastenhilfe', () => {
     const keys = KEY_SECTIONS.flatMap((s) => s.rows.map(([key]) => key));
     for (const tab of TABS) if (tab.key) expect(keys).toContain(tab.key);
     expect(keyHelpHtml()).toContain('Umschalt');
+  });
+});
+
+describe('Startseite', () => {
+  it('geht mit Esc von den Spielständen zurück und von der Startseite ins Spiel', () => {
+    expect(menuKey('saves', 'Escape')).toEqual({ type: 'open', tab: 'start' });
+    expect(menuKey('start', 'Escape')).toEqual({ type: 'close' });
+  });
+
+  it('ignoriert die Tab-Tasten', () => {
+    expect(menuKey('start', 'KeyI')).toBeNull();
+    expect(menuKey('saves', 'KeyH')).toBeNull();
+  });
+});
+
+describe('Anhalten', () => {
+  it('hält die Welt in Menü, Startseite und Spielständen an', () => {
+    for (const name of ['pause', 'inventory', 'start', 'saves'])
+      expect(pausesWorld(name)).toBe(true);
+  });
+
+  it('lässt sie im Gespräch, beim Handel und ohne Fenster laufen', () => {
+    for (const name of ['dialog', 'shop', null]) expect(pausesWorld(name)).toBe(false);
   });
 });

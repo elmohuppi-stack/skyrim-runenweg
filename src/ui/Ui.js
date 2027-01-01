@@ -30,6 +30,51 @@ const statHtml = (stat) => (stat ? `<span class="stat">${esc(stat)}</span>` : ''
 const tile = (label, value, detail) =>
   `<div class="tile"><span class="muted">${label}</span><strong>${value}</strong><span class="muted">${detail}</span></div>`;
 
+const LEGAL =
+  '<span class="legal"><a href="https://elmarhepp.de/impressum" target="_blank" rel="noopener">Impressum</a> · <a href="https://games.elmarhepp.de/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></span>';
+const OVERVIEW = '<a class="button-link" href="https://games.elmarhepp.de/">Spieleübersicht</a>';
+
+/** Gezeichnetes Ersatzbild für Stände ohne Vorschau. */
+const NO_THUMB =
+  '<svg class="thumb" viewBox="0 0 480 270" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><rect width="480" height="270" fill="#46607d"/><circle cx="370" cy="66" r="28" fill="#f6dca0"/><path d="M0 180 100 105l95 65 120-95 165 100v95H0Z" fill="#54687a"/><path d="M0 200q130-40 260 0t220-10v80H0Z" fill="#3f6544"/><path d="m50 220 22-75 22 75Zm50 8 17-55 17 55Zm300-6 22-75 22 75Z" fill="#223f2e"/><rect x="228" y="182" width="22" height="42" rx="6" fill="#2f3d57"/><circle cx="239" cy="170" r="14" fill="#c9ced6"/></svg>';
+
+const thumbHtml = (thumb) =>
+  thumb ? `<img class="thumb" src="${esc(thumb)}" alt="" />` : NO_THUMB;
+
+const dateText = (t) =>
+  new Date(t).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' });
+
+const slotLabel = (id) => (id === 'auto' ? 'Autospeicher' : `Speicherplatz ${id.slice(-1)}`);
+
+/**
+ * Speicherplätze als Karten mit Vorschaubild.
+ * @param {SlotView[]} slots
+ * @param {{ slot: string, ok: boolean } | null} result Ergebnis des letzten Speicherns
+ */
+function slotsHtml(slots, result) {
+  const cards = slots
+    .map((s) => {
+      const done = result?.slot === s.id ? (result.ok ? 'saved' : 'save-failed') : '';
+      const caption = { saved: '✓ Gespeichert', 'save-failed': '✗ Fehlgeschlagen' }[done];
+      const save =
+        s.id === 'auto'
+          ? ''
+          : `<button class="save ${done}" data-act="save" data-slot="${s.id}" aria-live="polite">${caption ?? 'Speichern'}</button>`;
+      const load = `<button data-act="load" data-slot="${s.id}" ${s.savedAt ? '' : 'disabled'}>Laden</button>`;
+      const picture = s.savedAt ? thumbHtml(s.thumb) : '<span class="thumb empty">leer</span>';
+      const info = s.savedAt
+        ? `<span class="muted">${esc(s.line)}</span><span class="muted">${dateText(s.savedAt)}</span>`
+        : '<span class="muted">Noch nichts gespeichert</span>';
+      return `<li class="slot ${done}">${picture}<span class="slot-info"><strong>${slotLabel(s.id)}</strong>${info}</span><span class="slot-actions">${save}${load}</span></li>`;
+    })
+    .join('');
+  return `<ul class="slots">${cards}</ul>`;
+}
+
+/**
+ * @typedef {{ id: string, savedAt: number | null, thumb?: string | null, line?: string }} SlotView
+ */
+
 /**
  * Menüs als Vollbild-Overlay: Dialog und Laden als eigene Kästen, alles andere
  * als Tabs in einem gemeinsamen Fenster (siehe `Menu.js`).
@@ -87,7 +132,7 @@ export class Ui {
     ).join('');
     this.show(
       tab,
-      `<section class="box window"><h1 class="game-title">Ritter Wackelhelm</h1><nav class="tabs" role="tablist">${tabs}</nav><div class="tab-body" role="tabpanel">${body}</div><div class="row footer"><button data-act="close">Weiterspielen</button><a class="button-link" href="https://games.elmarhepp.de/">Spieleübersicht</a><span class="legal"><a href="https://elmarhepp.de/impressum" target="_blank" rel="noopener">Impressum</a> · <a href="https://games.elmarhepp.de/datenschutz.html" target="_blank" rel="noopener">Datenschutz</a></span></div></section>`,
+      `<section class="box window"><h1 class="game-title">Ritter Wackelhelm</h1><nav class="tabs" role="tablist">${tabs}</nav><div class="tab-body" role="tabpanel">${body}</div><div class="row footer"><button data-act="close">Weiterspielen</button><button data-act="start">Startseite</button>${OVERVIEW}${LEGAL}</div></section>`,
     );
     this.root.querySelector('.tab-body').scrollTop = scroll ?? 0;
   }
@@ -196,28 +241,42 @@ export class Ui {
   }
 
   /**
-   * Spielstände.
-   * @param {{ id: string, savedAt: number | null }[]} slots
-   * @param {{ slot: string, ok: boolean } | null} [result] Ergebnis des letzten Speicherns
+   * Startseite über der Spielwelt.
+   * @param {{ thumb: string | null, line: string, caption: string } | null} card
+   *   Stand hinter „Weiterspielen“; null beim ersten Besuch.
+   */
+  start(card) {
+    const hero = card
+      ? `<button class="hero" data-act="close">${thumbHtml(card.thumb)}<span class="hero-text"><strong>▶ Weiterspielen</strong><span>${esc(card.line)}</span><span class="muted">${esc(card.caption)}</span></span></button>`
+      : `<button class="hero" data-act="close">${NO_THUMB}<span class="hero-text"><strong>▶ Abenteuer beginnen</strong><span class="muted">Dein Ritter wartet schon.</span></span></button>`;
+    const fresh = card ? '<button data-act="new">Neues Spiel</button>' : '';
+    this.show(
+      'start',
+      `<section class="start"><h1 class="game-title">Ritter Wackelhelm</h1>${hero}<div class="start-buttons"><button data-act="saves">Spielstände</button>${fresh}<button data-act="tab" data-tab="settings">Einstellungen</button>${OVERVIEW}</div><p class="start-legal">${LEGAL}</p></section>`,
+    );
+  }
+
+  /**
+   * Spielstände als Unterseite der Startseite.
+   * @param {SlotView[]} slots
+   * @param {{ slot: string, ok: boolean } | null} [result]
+   */
+  saves(slots, result = null) {
+    this.show(
+      'saves',
+      `<section class="box saves"><div class="row head"><button data-act="start">‹ Zurück</button><h2>Spielstände</h2></div>${slotsHtml(slots, result)}</section>`,
+    );
+  }
+
+  /**
+   * Spielstände als Tab im Menü während des Spiels.
+   * @param {SlotView[]} slots
+   * @param {{ slot: string, ok: boolean } | null} [result]
    */
   pause(slots, result = null) {
-    const fmt = (t) => (t ? new Date(t).toLocaleString('de-DE') : 'leer');
-    const slotRows = slots
-      .map((s) => {
-        const label = s.id === 'auto' ? 'Autospeicher' : `Speicherplatz ${s.id.slice(-1)}`;
-        const done = result?.slot === s.id ? (result.ok ? 'saved' : 'save-failed') : '';
-        const caption = { saved: '✓ Gespeichert', 'save-failed': '✗ Fehlgeschlagen' }[done];
-        const save =
-          s.id === 'auto'
-            ? ''
-            : `<button class="save ${done}" data-act="save" data-slot="${s.id}" aria-live="polite">${caption ?? 'Speichern'}</button>`;
-        const load = `<button data-act="load" data-slot="${s.id}" ${s.savedAt ? '' : 'disabled'}>Laden</button>`;
-        return `<li class="${done}"><span>${label}<br><span class="muted">${fmt(s.savedAt)}</span></span>${save}${load}</li>`;
-      })
-      .join('');
     this.showTab(
       'pause',
-      `<ul>${slotRows}</ul><div class="row footer"><button data-act="new">Neu beginnen</button></div>`,
+      `${slotsHtml(slots, result)}<div class="row footer"><button data-act="new">Neu beginnen</button></div>`,
     );
   }
 

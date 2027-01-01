@@ -76,7 +76,8 @@ Das Skript erzeugt nur fehlende oder geänderte Zeilen und entfernt veraltete. E
 
 | Aktion                         | Taste                                       |
 | ------------------------------ | ------------------------------------------- |
-| Bewegen                        | W A S D oder Pfeiltasten                    |
+| Vor und zurück                 | W S oder Pfeiltasten                        |
+| Sicht drehen                   | A D oder Pfeiltasten                        |
 | Kamera                         | Maus (nach Klick ins Spiel)                 |
 | Sprinten                       | Umschalt                                    |
 | Schleichen ein / aus           | C                                           |

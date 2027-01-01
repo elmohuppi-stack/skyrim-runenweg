@@ -6,6 +6,8 @@ const MIN_DISTANCE = 0.9;
 const SHOULDER = 1.25;
 export const MOUSE_SENSITIVITY = 0.0022;
 const CAMERA_RADIUS = 0.3;
+/** Drehen mit A / D in Radiant pro Sekunde. */
+const TURN_SPEED = 2.2;
 /** An Wänden weicht die Kamera nach oben aus: Höhe je Meter, der hinten fehlt. */
 const WALL_LIFT = 0.5;
 
@@ -28,6 +30,15 @@ export class ThirdPersonCamera {
     this.desired = new THREE.Vector3();
     this.smoothed = new THREE.Vector3();
     this.initialized = false;
+  }
+
+  /**
+   * Sicht mit der Tastatur drehen.
+   * @param {number} direction 1 nach links, -1 nach rechts
+   * @param {number} dt
+   */
+  turn(direction, dt) {
+    this.yaw += direction * TURN_SPEED * dt;
   }
 
   /**

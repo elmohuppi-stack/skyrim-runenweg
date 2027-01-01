@@ -9,6 +9,16 @@ import { armorReduction, blockReduction } from '../gameplay/ItemStats.js';
 import { HALF_SIZE } from '../world/Terrain.js';
 
 export const PLAYER_RADIUS = 0.35;
+
+/**
+ * Drehwunsch aus A / D oder den Pfeiltasten: 1 nach links, -1 nach rechts, 0 gar nicht.
+ * @param {{ isDown: (code: string) => boolean }} input
+ */
+export function turnInput(input) {
+  const left = input.isDown('KeyA') || input.isDown('ArrowLeft');
+  const right = input.isDown('KeyD') || input.isDown('ArrowRight');
+  return Number(left) - Number(right);
+}
 /** Angriff und Block liegen auf der Maus und zusätzlich auf der Tastatur. */
 export const ATTACK_CODES = ['Mouse0', 'KeyF'];
 export const BLOCK_CODES = ['Mouse2', 'KeyQ'];
@@ -225,14 +235,8 @@ export class Player {
       mx -= fx;
       mz -= fz;
     }
-    if (input.isDown('KeyD') || input.isDown('ArrowRight')) {
-      mx += -fz;
-      mz += fx;
-    }
-    if (input.isDown('KeyA') || input.isDown('ArrowLeft')) {
-      mx -= -fz;
-      mz -= fx;
-    }
+    // A und D drehen die Sicht (siehe main.js), die Figur läuft nicht zur Seite.
+    const turn = turnInput(input);
     const mlen = Math.hypot(mx, mz);
     this.moving = mlen > 0.01;
     if (this.moving) {
@@ -245,7 +249,9 @@ export class Player {
     if (input.wasPressed('KeyR') && armed && !this.isBusy && this.state !== 'block') {
       this.setStowed(!this.stowed);
     }
-    const fighting = [...ATTACK_CODES, ...BLOCK_CODES, HEAVY_CODE].some((code) => input.wasPressed(code));
+    const fighting = [...ATTACK_CODES, ...BLOCK_CODES, HEAVY_CODE].some((code) =>
+      input.wasPressed(code),
+    );
     if (this.stowed && fighting) this.setStowed(false);
 
     // Angriff: Bogen spannen oder Schwert. Ein Klick kürzer als ein Frame zählt trotzdem.
@@ -267,7 +273,8 @@ export class Player {
     // Ausweichen oder Springen.
     if (pressedSpace) {
       if (ctx.enemyNear && !this.isBusy && this.onGround) {
-        this.#startEvade(mx, mz, ctx.target);
+        // Beim Ausweichen zählen A und D weiterhin als Richtung zur Seite.
+        this.#startEvade(mx + turn * fz, mz - turn * fx, ctx.target);
       } else if (this.onGround && !this.isBusy && this.stats.spendStamina(JUMP_COST)) {
         this.vy = JUMP_VELOCITY;
         this.onGround = false;
@@ -382,8 +389,10 @@ export class Player {
       this.yaw = lerpAngle(this.yaw, goal, 1 - Math.exp(-24 * dt));
     } else if (this.state === 'draw') {
       this.yaw = lerpAngle(this.yaw, Math.atan2(fx, fz), 1 - Math.exp(-16 * dt));
-    } else if (this.moving && !this.isBusy) {
-      this.yaw = lerpAngle(this.yaw, Math.atan2(mx, mz), 1 - Math.exp(-16 * dt));
+    } else if ((this.moving || turn !== 0) && !this.isBusy) {
+      // Beim Drehen im Stand bleibt der Rücken zur Kamera.
+      const goal = this.moving ? Math.atan2(mx, mz) : Math.atan2(fx, fz);
+      this.yaw = lerpAngle(this.yaw, goal, 1 - Math.exp(-16 * dt));
     }
 
     // Schwerkraft und Bodenkontakt.

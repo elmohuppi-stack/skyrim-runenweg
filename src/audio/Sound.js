@@ -115,6 +115,14 @@ export class Sound {
     }
   }
 
+  /** Wind und Brandung ausblenden, solange das Spiel angehalten ist. */
+  hush() {
+    if (!this.beds) return;
+    const t = this.ctx.currentTime;
+    this.beds.wind.gain.setTargetAtTime(0, t, 0.1);
+    this.beds.surf.gain.setTargetAtTime(0, t, 0.1);
+  }
+
   /** Endloses, gefiltertes Rauschen; die Lautstärke regelt der zurückgegebene Knoten. */
   #noiseBed(type, frequency) {
     const ctx = this.ctx;
