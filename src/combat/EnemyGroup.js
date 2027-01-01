@@ -3,6 +3,8 @@ import { perceives } from './Perception.js';
 
 const ALARM_RANGE = 14;
 const MIN_GAP = 0.7;
+/** Weiter entfernte Gegner schlafen: unsichtbar und ohne Rechenaufwand. */
+export const SLEEP_RANGE = 65;
 
 /**
  * Die Gegner eines Ortes (Insel oder Dungeon): Wahrnehmung, Angriffs-Token, Abstand halten.
@@ -36,6 +38,12 @@ export class EnemyGroup {
       let hasToken = false;
       if (enemy.alive) {
         const dist = Math.hypot(ctx.player.x - enemy.x, ctx.player.z - enemy.z);
+        const asleep = dist > SLEEP_RANGE;
+        enemy.group.visible = !asleep;
+        if (asleep) {
+          this.tokens.release(enemy.id);
+          continue;
+        }
         seen =
           !ctx.playerDead &&
           perceives(enemy.config, dist, ctx.stealth, ctx.sneakMult) &&

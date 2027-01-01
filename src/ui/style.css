@@ -262,6 +262,13 @@ body {
   border-radius: 6px;
   border: 1px solid #5a6b7f;
 }
+#panels .waystones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
 #panels .box {
   background: rgba(29, 39, 51, 0.96);
   border: 1px solid #5a6b7f;

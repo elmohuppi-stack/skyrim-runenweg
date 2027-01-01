@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import regionsData from '../data/regions.json';
 import { fbm } from './noise.js';
 
-/** Halbe Kantenlänge der spielbaren Insel in Metern (240 × 240 m). */
-export const HALF_SIZE = 120;
+/** Halbe Kantenlänge der spielbaren Insel in Metern (600 × 600 m). */
+export const HALF_SIZE = 300;
 
 /** Radius um den Startpunkt, in dem das Gelände völlig eben ist. */
 export const FLAT_RADIUS = 14;
@@ -11,10 +11,11 @@ export const FLAT_RADIUS = 14;
 export const VILLAGE_CENTER = { x: -22, z: 0 };
 export const VILLAGE_RADIUS = 13;
 
-/** Ab diesem Abstand zur Mitte sinkt das Gelände zum Meer hin. */
-export const SHORE_START = 80;
-/** Ab diesem Abstand liegt der Meeresboden ganz unter Wasser (Inselrand). */
-export const ISLAND_RADIUS = 100;
+/** Küstenradius in der Bucht der Hafenstadt und im offenen Land. */
+const BAY_RADIUS = 80;
+const COAST_RADIUS = 250;
+/** Breite des Streifens, über den das Land zum Meeresboden abfällt. */
+const SHORE_WIDTH = 20;
 /** Tiefe des Meeresbodens am Inselrand in Metern. */
 export const SEA_DEPTH = 5;
 /**
@@ -73,13 +74,32 @@ function regionRise(x, z) {
 }
 
 /**
- * Anteil Land an (x, z): 1 in der Inselmitte, 0 am Inselrand.
+ * Abstand der Küste von der Inselmitte in Richtung (x, z). Im Osten schneidet eine Bucht
+ * ein, damit die Hafenstadt am Meer liegt.
  * @param {number} x
  * @param {number} z
  * @returns {number}
  */
+export function coastRadiusAt(x, z) {
+  const angle = Math.atan2(z, x);
+  const bay = Math.atan2(HARBOR_CENTER.z, HARBOR_CENTER.x);
+  const off = Math.abs(Math.atan2(Math.sin(angle - bay), Math.cos(angle - bay)));
+  const open = THREE.MathUtils.smoothstep(off, 0.4, 1.1);
+  // Buchten und Landzungen, damit die Küste nicht wie mit dem Zirkel gezogen aussieht.
+  const ragged = 9 * Math.sin(angle * 5 + 1) + 5 * Math.sin(angle * 11);
+  return BAY_RADIUS + open * (COAST_RADIUS - BAY_RADIUS + ragged);
+}
+
+/** Anteil Land an (x, z): 1 im Inland, 0 draußen im Meer. */
 function landFactor(x, z) {
-  return 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), SHORE_START, ISLAND_RADIUS);
+  const coast = coastRadiusAt(x, z);
+  return 1 - THREE.MathUtils.smoothstep(Math.hypot(x, z), coast, coast + SHORE_WIDTH);
+}
+
+/** Sanfte Hügel im neuen Land; der Kern rund um Dorf und Hafen bleibt, wie er war. */
+function outerHills(x, z) {
+  const outer = THREE.MathUtils.smoothstep(Math.hypot(x, z), 110, 150);
+  return outer === 0 ? 0 : outer * 7 * fbm(x * 0.018 + 20, z * 0.018 + 5);
 }
 
 /**
@@ -108,7 +128,7 @@ export function heightAt(x, z) {
   );
   const flat = Math.min(toStart, toVillage, toHarbor);
   const land = landFactor(x, z);
-  return raw * flat * land - (1 - land) * SEA_DEPTH + regionRise(x, z);
+  return (raw * flat + outerHills(x, z)) * land - (1 - land) * SEA_DEPTH + regionRise(x, z);
 }
 
 /**
@@ -126,7 +146,7 @@ export function isWaterAt(x, z) {
  * @returns {THREE.Mesh}
  */
 export function createWaterMesh() {
-  const geo = new THREE.PlaneGeometry(600, 600);
+  const geo = new THREE.PlaneGeometry(1600, 1600);
   geo.rotateX(-Math.PI / 2);
   const mat = new THREE.MeshStandardMaterial({
     color: '#2f7fa8',
@@ -151,10 +171,65 @@ const ROCK = new THREE.Color('#7d7a74');
 const ROCK_DARK = new THREE.Color('#5f5d5b');
 const REGION_COLORS = REGIONS.map((r) => new THREE.Color(r.tint));
 
-/** Liegt (x, z) auf dem Weg vom Start nach Osten? Die Ränder sind leicht ausgefranst. */
+/** Wege vom Dorf in die Regionen, als Streckenzüge [x, z]. */
+export const PATHS = [
+  [
+    [14, 0],
+    [60, 2],
+  ],
+  [
+    [-32, 8],
+    [-46, 24],
+    [-50, 42],
+    [-72, 60],
+    [-105, 82],
+    [-135, 106],
+  ],
+  [
+    [-8, -13],
+    [-14, -40],
+    [-16, -58],
+  ],
+  [
+    [-16, -58],
+    [8, -95],
+    [2, -135],
+    [-26, -165],
+  ],
+  [
+    [-35, -4],
+    [-70, -16],
+    [-120, -14],
+    [-180, -20],
+  ],
+  [
+    [6, 14],
+    [22, 34],
+    [34, 46],
+    [36, 90],
+    [22, 140],
+    [22, 190],
+  ],
+];
+
+function distanceToPaths(x, z) {
+  let best = Infinity;
+  for (const path of PATHS) {
+    for (let i = 1; i < path.length; i++) {
+      const [ax, az] = path[i - 1];
+      const dx = path[i][0] - ax;
+      const dz = path[i][1] - az;
+      const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+      best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+    }
+  }
+  return best;
+}
+
+/** Liegt (x, z) auf einem Weg? Die Ränder sind leicht ausgefranst. */
 export function isPathAt(x, z, margin = 0) {
   const wobble = (fbm(x * 0.25, z * 0.25) - 0.5) * 1.2;
-  return x > FLAT_RADIUS && Math.abs(z + wobble * 0.6) < 1.4 + wobble + margin;
+  return distanceToPaths(x + wobble * 0.4, z + wobble * 0.6) < 1.4 + wobble + margin;
 }
 
 /**
@@ -190,38 +265,4 @@ export function groundColorAt(x, z, h, out) {
   });
   if (isPathAt(x, z)) out.lerp(PATH, 0.85);
   return out;
-}
-
-/**
- * Baut das sichtbare Gelände als Mesh mit Vertex-Farben (Gras, Weg, Erde, Regionsfarben).
- * @param {number} [segments=100]
- * @returns {THREE.Mesh}
- */
-export function createTerrainMesh(segments = 100) {
-  const size = HALF_SIZE * 2;
-  const geo = new THREE.PlaneGeometry(size, size, segments, segments);
-  geo.rotateX(-Math.PI / 2);
-
-  const pos = geo.attributes.position;
-  const colors = new Float32Array(pos.count * 3);
-  const tmp = new THREE.Color();
-
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i);
-    const z = pos.getZ(i);
-    const h = heightAt(x, z);
-    pos.setY(i, h);
-    groundColorAt(x, z, h, tmp);
-    colors[i * 3] = tmp.r;
-    colors[i * 3 + 1] = tmp.g;
-    colors[i * 3 + 2] = tmp.b;
-  }
-  pos.needsUpdate = true;
-  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-  geo.computeVertexNormals();
-
-  const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  return mesh;
 }

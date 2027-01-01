@@ -6,7 +6,11 @@ import { evaluate, applyEffects } from './Conditions.js';
 import { Exploration } from './Exploration.js';
 import { HALF_SIZE } from '../world/Terrain.js';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
+
+/** Kartenraster von Version 1: 240 m Insel, 60 Zellen je Kante. */
+const V1_CELLS = 60;
+const MAP_CELL = 4;
 
 /** Standard-Aussehen: Indizes in die Paletten (siehe characters/Appearance.js). */
 export const DEFAULT_APPEARANCE = { skin: 0, hair: 0, tunic: 0, pants: 0 };
@@ -27,7 +31,7 @@ export class GameState {
     this.skills = new Skills();
     this.world = new WorldState();
     /** Entdeckte Zellen der Insel (Weltkarte). */
-    this.exploration = new Exploration({ half: HALF_SIZE, cell: 4 });
+    this.exploration = new Exploration({ half: HALF_SIZE, cell: MAP_CELL });
     this.quests = new QuestLog(quests, onQuestEvent);
     /** @type {Record<string, number>} */
     this.kills = {};
@@ -111,12 +115,20 @@ export class GameState {
 }
 
 /**
- * Bringt gespeicherte Daten auf die aktuelle Version.
- * Heute gibt es nur Version 1; ältere oder neuere Stände werden abgelehnt.
+ * Bringt gespeicherte Daten auf die aktuelle Version. Version 2 hat die größere Insel:
+ * Die aufgedeckten Zellen der Karte bekommen neue Nummern.
  * @param {any} data
  */
 export function migrate(data) {
   if (!data || typeof data !== 'object') throw new Error('Speicherstand ist leer oder defekt');
   if (data.version === SAVE_VERSION) return data;
+  if (data.version === 1) {
+    const cells = Math.ceil((HALF_SIZE * 2) / MAP_CELL);
+    const shift = (cells - V1_CELLS) / 2;
+    const exploration = (data.exploration ?? []).map(
+      (k) => (Math.floor(k / V1_CELLS) + shift) * cells + (k % V1_CELLS) + shift,
+    );
+    return { ...data, version: SAVE_VERSION, exploration };
+  }
   throw new Error(`Speicherstand Version ${data.version} wird nicht unterstützt`);
 }

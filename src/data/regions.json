@@ -30,6 +30,47 @@
       "tint": "#8c9096",
       "tintStrength": 0.5,
       "snowLine": 15
+    },
+    {
+      "id": "tieferwald",
+      "name": "Tiefer Wald",
+      "x": -140,
+      "z": 110,
+      "radius": 75,
+      "rise": 3,
+      "tint": "#2f6e50",
+      "tintStrength": 0.45
+    },
+    {
+      "id": "nordkamm",
+      "name": "Nordkamm",
+      "x": -30,
+      "z": -170,
+      "radius": 75,
+      "rise": 30,
+      "tint": "#8c9096",
+      "tintStrength": 0.5,
+      "snowLine": 18
+    },
+    {
+      "id": "westheide",
+      "name": "Westheide",
+      "x": -180,
+      "z": -20,
+      "radius": 65,
+      "rise": 0,
+      "tint": "#9a7a8e",
+      "tintStrength": 0.45
+    },
+    {
+      "id": "suedstrand",
+      "name": "Südland",
+      "x": 20,
+      "z": 185,
+      "radius": 60,
+      "rise": 0,
+      "tint": "#b9a862",
+      "tintStrength": 0.35
     }
   ]
 }

@@ -10,7 +10,7 @@ describe('Küste und Wasser', () => {
 
   it('ist am Inselrand unter Wasser', () => {
     expect(isWaterAt(110, 0)).toBe(true);
-    expect(isWaterAt(0, 110)).toBe(true);
+    expect(isWaterAt(0, 290)).toBe(true);
     expect(heightAt(110, 0)).toBeLessThan(WATER_LEVEL);
   });
 
