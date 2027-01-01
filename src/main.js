@@ -5,13 +5,19 @@ import { ThirdPersonCamera, MOUSE_SENSITIVITY } from './engine/ThirdPersonCamera
 import { createEnvironment, applyLighting, applyAmbience, followSun } from './world/Environment.js';
 import { windTime } from './world/Wind.js';
 import { DayCycle, lightingAt } from './world/DayCycle.js';
-import { regionAt, REGIONS, VILLAGE_CENTER, HARBOR_CENTER } from './world/Terrain.js';
+import {
+  regionAt,
+  REGIONS,
+  VILLAGE_CENTER,
+  VILLAGE_RADIUS,
+  HARBOR_CENTER,
+} from './world/Terrain.js';
 import { drawWorldMap } from './ui/WorldMap.js';
 import { Level } from './world/Level.js';
 import { Dungeon } from './dungeons/Dungeon.js';
 import { pullLever, unlockDoor, takeKey } from './dungeons/DungeonRules.js';
 import { loadCharacterModels } from './characters/CharacterModels.js';
-import { Player, ARROW_SPEED } from './characters/Player.js';
+import { Player, ARROW_SPEED, turnInput } from './characters/Player.js';
 import { CombatSystem } from './combat/CombatSystem.js';
 import { Arrows, ARROW_GRAVITY } from './combat/Arrows.js';
 import { pickTarget, aimVelocity } from './combat/AutoAim.js';
@@ -24,7 +30,7 @@ import { speechKey } from './audio/dialogAudio.js';
 import { Hud } from './ui/Hud.js';
 import { Debug } from './ui/Debug.js';
 import { Ui } from './ui/Ui.js';
-import { MENU_CODES, menuKey } from './ui/Menu.js';
+import { MENU_CODES, menuKey, pausesWorld } from './ui/Menu.js';
 import { keyHelpHtml } from './ui/KeyHelp.js';
 import { loadSettings, saveSettings } from './ui/Settings.js';
 import { GameState } from './gameplay/GameState.js';
@@ -34,6 +40,7 @@ import { slotFor } from './gameplay/Inventory.js';
 import { combatTotals, compareToEquipped, statText } from './gameplay/ItemStats.js';
 import { PALETTES, PALETTE_LABELS, resolveColors, cycleLook } from './gameplay/Appearance.js';
 import { buildSave, applySave, savedTime, latestSave } from './save/Save.js';
+import { captureThumbnail } from './ui/Thumbnail.js';
 import { writeSave, readSave, takePendingLoad, requestLoadAfterReload } from './save/SaveStore.js';
 import itemsData from './data/items.json';
 import enemyData from './data/enemies.json';
@@ -100,10 +107,12 @@ async function boot() {
   const pendingSlot = request === NEW_GAME ? null : (request ?? (await latestSlot()));
   let savedPlayer = null;
   let savedElapsed = null;
+  let savedData = null;
   let loadFailed = false;
   if (pendingSlot) {
     const data = await readSave(pendingSlot).catch(() => undefined);
     if (data) {
+      savedData = data;
       savedPlayer = applySave(data, state);
       savedElapsed = savedTime(data);
     } else {
@@ -389,6 +398,7 @@ async function boot() {
   };
 
   const closeUi = () => {
+    played = true;
     activeDialog = null;
     shopName = null;
     sound.stopSpeech();
@@ -575,6 +585,47 @@ async function boot() {
   };
 
   const showPause = () => ui.pause(slotInfo, saveResult);
+  const showSaves = () => ui.saves(slotInfo, saveResult);
+  /** Die offene Ansicht mit den Speicherplätzen neu zeichnen. */
+  const redrawSlots = () => {
+    if (ui.current === 'pause') showPause();
+    else if (ui.current === 'saves') showSaves();
+  };
+
+  const placeName = (x, z, areaId) => {
+    if (areaId) return dungeonDefs.find((d) => d.id === areaId)?.name ?? 'Dungeon';
+    if (Math.hypot(x - VILLAGE_CENTER.x, z - VILLAGE_CENTER.z) <= VILLAGE_RADIUS) return 'Dorf';
+    return regionAt(x, z)?.name ?? 'Insel';
+  };
+
+  /** Kurzzeile zu einem Stand: Spielzeit, Ort, Gold. */
+  const describe = (data) => {
+    const clock = new DayCycle(worldData.time);
+    const elapsed = savedTime(data);
+    if (elapsed !== null) clock.restore(elapsed);
+    const { x, z, area: areaId } = data.player;
+    return `${clock.clockText()} · ${placeName(x, z, areaId)} · ${data.state.inventory.gold} Gold`;
+  };
+
+  const currentSave = (thumb) =>
+    buildSave(state, player, undefined, dayCycle.elapsed, inDungeon() ? area.id : null, thumb);
+
+  /** Wurde seit dem Öffnen der Seite gespielt? Dann gilt das laufende Spiel. */
+  let played = !showStartMenu;
+  const bootCard = savedData && {
+    thumb: savedData.thumb ?? null,
+    line: describe(savedData),
+    caption: `${pendingSlot === 'auto' ? 'Autospeicher' : `Speicherplatz ${pendingSlot.slice(-1)}`} · ${new Date(savedData.savedAt).toLocaleString('de-DE', { dateStyle: 'medium', timeStyle: 'short' })}`,
+  };
+
+  const showStart = () => {
+    if (!played) return ui.start(bootCard);
+    ui.start({
+      thumb: captureThumbnail(game),
+      line: describe(currentSave(null)),
+      caption: 'Laufendes Spiel',
+    });
+  };
 
   const showLook = () => {
     ui.look(
@@ -590,11 +641,15 @@ async function boot() {
     for (const slot of slotInfo) {
       const data = await readSave(slot.id).catch(() => undefined);
       slot.savedAt = data?.savedAt ?? null;
+      slot.thumb = data?.thumb ?? null;
+      slot.line = data ? describe(data) : '';
     }
-    if (ui.current === 'pause') showPause();
+    redrawSlots();
   };
 
   const tabViews = {
+    start: showStart,
+    saves: showSaves,
     pause: showPause,
     inventory: showInventory,
     quests: showQuests,
@@ -607,13 +662,12 @@ async function boot() {
   /** Das Menüfenster auf einem Tab öffnen oder dorthin wechseln. */
   const openTab = (tab) => {
     tabViews[tab]();
-    if (tab === 'pause') refreshSlots();
+    if (tab === 'pause' || tab === 'saves') refreshSlots();
   };
 
   const saveTo = async (slot, quiet = false) => {
     try {
-      const areaId = inDungeon() ? area.id : null;
-      await writeSave(slot, buildSave(state, player, undefined, dayCycle.elapsed, areaId));
+      await writeSave(slot, currentSave(captureThumbnail(game)));
       if (!quiet) toast('Spielstand gespeichert');
       return true;
     } catch (err) {
@@ -631,7 +685,7 @@ async function boot() {
     await refreshSlots();
     saveResultTimer = setTimeout(() => {
       saveResult = null;
-      if (ui.current === 'pause') showPause();
+      redrawSlots();
     }, 2000);
   };
 
@@ -660,6 +714,12 @@ async function boot() {
         break;
       case 'close':
         closeUi();
+        break;
+      case 'start':
+        openTab('start');
+        break;
+      case 'saves':
+        openTab('saves');
         break;
       case 'save':
         saveFromMenu(data.slot);
@@ -857,6 +917,7 @@ async function boot() {
           current: target,
           ranged: player.loadout.ranged,
         });
+        if (!dead) tpCam.turn(turnInput(input), dt);
         player.update(dt, {
           target,
           cameraYaw: tpCam.yaw,
@@ -887,20 +948,24 @@ async function boot() {
             combat.hitEnemy(enemy, damage, { source: 'arrow', from: player.position }),
         });
       }
-      for (const npc of area.npcs) npc.update(dt, player.position);
-      for (const chest of area.chests) chest.update(dt);
+      // Mit Schrittweite 0 stehen die Figuren still, werden aber noch richtig aufgestellt.
+      const step = pausesWorld(ui.current) ? 0 : dt;
+      for (const npc of area.npcs) npc.update(step, player.position);
+      for (const chest of area.chests) chest.update(step);
     },
   });
 
   game.addSystem({
     update(dt) {
-      physics.step(dt);
+      if (!pausesWorld(ui.current)) physics.step(dt);
       level.crates.sync();
     },
   });
 
   game.addSystem({
     update(dt) {
+      const paused = pausesWorld(ui.current);
+      const step = paused ? 0 : dt;
       tpCam.update(dt, {
         focus: player.position,
         colliders: area.colliders,
@@ -908,7 +973,7 @@ async function boot() {
         shake: effects.shakeOffset,
         mouse: { dx: input.mouseDelta.x, dy: input.mouseDelta.y, locked: input.locked },
       });
-      effects.update(dt);
+      effects.update(step);
       marker.update(target?.alive && !dead ? target : null);
       enemyBars.update({
         // Im Menü und beim Tod bleiben die Anzeigen weg.
@@ -928,14 +993,18 @@ async function boot() {
       if (cave) applyAmbience(env, scene, area.theme);
       else applyLighting(env, scene, lighting);
       followSun(env, player.position, lighting.sunPosition);
-      windTime.value += dt;
+      windTime.value += step;
       env.sky.follow(camera, windTime.value);
-      if (!inDungeon()) level.updateNature(dt, { focus: player.position, night: lighting.night });
-      sound.ambient(dt, {
-        night: lighting.night,
-        indoors: cave,
-        coast: inDungeon() ? 0 : THREE.MathUtils.smoothstep(Math.hypot(player.x, player.z), 55, 90),
-      });
+      if (!inDungeon()) level.updateNature(step, { focus: player.position, night: lighting.night });
+      if (paused) sound.hush();
+      else
+        sound.ambient(dt, {
+          night: lighting.night,
+          indoors: cave,
+          coast: inDungeon()
+            ? 0
+            : THREE.MathUtils.smoothstep(Math.hypot(player.x, player.z), 55, 90),
+        });
       hud.setClock(dayCycle.clockText());
       // Die Umgebung der Figur wird aufgedeckt (Nebel des Unentdeckten).
       if (!dead && !inDungeon()) state.exploration.reveal(player.x, player.z);
@@ -954,7 +1023,7 @@ async function boot() {
       keyHelp.hidden = !keyHelpOn || ui.modal;
 
       if (dead) {
-        respawnTimer -= dt;
+        respawnTimer -= step;
         if (respawnTimer <= 0) respawn();
       } else if (!ui.modal) {
         autosaveTimer += dt;
@@ -992,7 +1061,7 @@ async function boot() {
   });
 
   game.start();
-  if (showStartMenu) openTab('pause');
+  if (showStartMenu) openTab('start');
   window.__game = game; // für Konsole und Tests
   window.__level = level;
   window.__area = () => area;

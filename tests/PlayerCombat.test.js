@@ -160,6 +160,18 @@ describe('Kampf der Spielfigur', () => {
     expect(player.sneaking).toBe(false);
   });
 
+  it('läuft mit A und D nicht zur Seite, sondern zeigt der Kamera den Rücken', () => {
+    const { player, enemy, step, press } = setup();
+    enemy.aware = false;
+    enemy.z = 100;
+    player.yaw = 1;
+    press('KeyA');
+    step(1);
+    expect(player.x).toBe(0);
+    expect(player.z).toBe(0);
+    expect(Math.cos(player.yaw)).toBeCloseTo(1, 2);
+  });
+
   it('schlägt mit G sofort schwer und läuft mit den Pfeiltasten', () => {
     const { player, step, press } = setup();
     press('KeyG');

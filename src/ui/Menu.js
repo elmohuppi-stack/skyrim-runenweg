@@ -24,6 +24,15 @@ export function isTab(name) {
 }
 
 /**
+ * Hält dieses Fenster die ganze Welt an? Gilt für Menü, Startseite und Spielstände.
+ * Im Gespräch und beim Handel bewegen sich die Figuren weiter.
+ * @param {string | null} name
+ */
+export function pausesWorld(name) {
+  return name === 'start' || name === 'saves' || isTab(name);
+}
+
+/**
  * Was eine Menütaste bewirkt.
  * @param {string | null} current offenes Menü oder null
  * @param {string} code z. B. 'KeyI'
@@ -32,6 +41,8 @@ export function isTab(name) {
  */
 export function menuKey(current, code) {
   if (code === 'Escape') {
+    // Von den Spielständen der Startseite geht es zurück zur Startseite.
+    if (current === 'saves') return { type: 'open', tab: 'start' };
     // Im Gespräch schließt Esc nichts; die Antworten beenden es.
     if (current === 'dialog') return null;
     return current ? { type: 'close' } : { type: 'open', tab: 'pause' };
