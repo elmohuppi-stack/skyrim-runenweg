@@ -227,6 +227,66 @@
       "item": "pilz",
       "x": -40,
       "z": -6
+    },
+    {
+      "id": "ore_4",
+      "item": "eisenerz",
+      "x": -92,
+      "z": 18
+    },
+    {
+      "id": "ore_5",
+      "item": "eisenerz",
+      "x": 20,
+      "z": -112
+    },
+    {
+      "id": "ore_6",
+      "item": "eisenerz",
+      "x": -60,
+      "z": -135
+    },
+    {
+      "id": "ore_7",
+      "item": "eisenerz",
+      "x": -110,
+      "z": -55
+    },
+    {
+      "id": "mushroom_5",
+      "item": "pilz",
+      "x": -95,
+      "z": 80
+    },
+    {
+      "id": "mushroom_6",
+      "item": "pilz",
+      "x": -148,
+      "z": 96
+    },
+    {
+      "id": "mushroom_7",
+      "item": "pilz",
+      "x": -118,
+      "z": 130
+    },
+    {
+      "id": "mushroom_8",
+      "item": "pilz",
+      "x": -165,
+      "z": 105
+    },
+    {
+      "id": "mushroom_9",
+      "item": "pilz",
+      "x": -100,
+      "z": 140
+    },
+    {
+      "id": "mushroom_10",
+      "item": "pilz",
+      "x": 45,
+      "z": 120
     }
   ],
   "chests": [
@@ -243,6 +303,62 @@
       "z": -13.5,
       "yaw": 0.4,
       "loot": "chest_camp"
+    },
+    {
+      "id": "chest_deepwood",
+      "x": -126,
+      "z": 91,
+      "yaw": 0.8,
+      "loot": "truhe_gruft"
+    },
+    {
+      "id": "chest_giant_tree",
+      "x": -153,
+      "z": 124,
+      "yaw": 2.2,
+      "loot": "truhe_turm"
+    },
+    {
+      "id": "chest_ridge",
+      "x": -27,
+      "z": -149,
+      "yaw": 0.2,
+      "loot": "truhe_hoehle"
+    },
+    {
+      "id": "chest_tower",
+      "x": -38,
+      "z": -176,
+      "yaw": 0.4,
+      "loot": "truhe_turm"
+    },
+    {
+      "id": "chest_heath",
+      "x": -178,
+      "z": -38,
+      "yaw": 1.4,
+      "loot": "truhe_gruft"
+    },
+    {
+      "id": "chest_circle",
+      "x": -196,
+      "z": -28,
+      "yaw": 1.6,
+      "loot": "truhe_turm"
+    },
+    {
+      "id": "chest_south",
+      "x": 31,
+      "z": 151,
+      "yaw": -1.0,
+      "loot": "truhe_hoehle"
+    },
+    {
+      "id": "chest_lighthouse",
+      "x": 25,
+      "z": 207,
+      "yaw": -0.4,
+      "loot": "truhe_gruft"
     }
   ],
   "camp": {
@@ -285,7 +401,175 @@
       "type": "troll",
       "x": -4,
       "z": -38
+    },
+    {
+      "id": "goblin-4",
+      "type": "goblin",
+      "x": -128,
+      "z": 88
+    },
+    {
+      "id": "goblin-5",
+      "type": "goblin",
+      "x": -123,
+      "z": 93
+    },
+    {
+      "id": "goblin-6",
+      "type": "goblin",
+      "x": -131,
+      "z": 95
+    },
+    {
+      "id": "goblin-7",
+      "type": "goblin",
+      "x": -118,
+      "z": -22
+    },
+    {
+      "id": "goblin-8",
+      "type": "goblin",
+      "x": -113,
+      "z": -17
+    },
+    {
+      "id": "goblin-9",
+      "type": "goblin",
+      "x": 28,
+      "z": 148
+    },
+    {
+      "id": "goblin-10",
+      "type": "goblin",
+      "x": 33,
+      "z": 153
+    },
+    {
+      "id": "goblin-11",
+      "type": "goblin",
+      "x": 25,
+      "z": 154
+    },
+    {
+      "id": "skeleton-3",
+      "type": "skelett",
+      "x": -30,
+      "z": -145
+    },
+    {
+      "id": "skeleton-4",
+      "type": "skelett",
+      "x": -23,
+      "z": -150
+    },
+    {
+      "id": "skeleton-5",
+      "type": "skelett",
+      "x": -176,
+      "z": -42
+    },
+    {
+      "id": "skeleton-6",
+      "type": "skelett",
+      "x": -182,
+      "z": -34
+    },
+    {
+      "id": "skeleton-7",
+      "type": "skelett",
+      "x": -14,
+      "z": -178
+    },
+    {
+      "id": "troll-2",
+      "type": "troll",
+      "x": -152,
+      "z": 134
+    },
+    {
+      "id": "troll-3",
+      "type": "troll",
+      "x": -48,
+      "z": -172
+    },
+    {
+      "id": "troll-4",
+      "type": "troll",
+      "x": -192,
+      "z": -12
     }
   ],
-  "camp_goblins": ["goblin-1", "goblin-2", "goblin-3"]
+  "camp_goblins": ["goblin-1", "goblin-2", "goblin-3"],
+  "waystones": [
+    {
+      "id": "dorf",
+      "name": "Dorf",
+      "x": -13,
+      "z": 9
+    },
+    {
+      "id": "hafen",
+      "name": "Hafenstadt",
+      "x": 56,
+      "z": 6
+    },
+    {
+      "id": "zauberwald",
+      "name": "Zauberwald",
+      "x": -68,
+      "z": 60
+    },
+    {
+      "id": "tieferwald",
+      "name": "Tiefer Wald",
+      "x": -131,
+      "z": 103
+    },
+    {
+      "id": "nordpass",
+      "name": "Nordpass",
+      "x": 12,
+      "z": -100
+    },
+    {
+      "id": "nordkamm",
+      "name": "Nordkamm",
+      "x": -22,
+      "z": -160
+    },
+    {
+      "id": "westheide",
+      "name": "Westheide",
+      "x": -170,
+      "z": -14
+    },
+    {
+      "id": "suedstrand",
+      "name": "Südstrand",
+      "x": 28,
+      "z": 180
+    }
+  ],
+  "landmarks": [
+    {
+      "kind": "tree",
+      "x": -158,
+      "z": 128
+    },
+    {
+      "kind": "tower",
+      "x": -40,
+      "z": -182
+    },
+    {
+      "kind": "circle",
+      "x": -196,
+      "z": -28
+    },
+    {
+      "kind": "lighthouse",
+      "x": 20,
+      "z": 212
+    }
+  ]
 }

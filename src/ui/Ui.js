@@ -220,10 +220,13 @@ export class Ui {
   }
 
   /** Weltkarte. Das Canvas wird danach von der Spiellogik gezeichnet (drawWorldMap). */
-  map() {
+  map(stones = []) {
+    const travel = stones.length
+      ? `<div class="waystones"><span class="muted">Reisen zu:</span>${stones.map((s) => `<button data-act="warp" data-id="${esc(s.id)}">${esc(s.name)}</button>`).join('')}</div>`
+      : '<p class="muted">Erwecke Wegsteine, um zu ihnen zu reisen.</p>';
     this.showTab(
       'map',
-      `<canvas id="map-canvas" class="map-canvas" width="480" height="480"></canvas><p class="muted">Unentdecktes bleibt im Nebel. Oben ist Norden.</p>`,
+      `<canvas id="map-canvas" class="map-canvas" width="600" height="600"></canvas><p class="muted">Unentdecktes bleibt im Nebel. Oben ist Norden.</p>${travel}`,
     );
   }
 

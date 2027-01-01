@@ -24,6 +24,12 @@ export function seededRandom(seed) {
  * @typedef {{ x: number, z: number, r: number }} Circle
  */
 
+/** Kantenlänge der Kacheln, in denen Bewuchs gezeichnet wird. */
+const TILE = 64;
+/** Bis zu diesem Abstand werden Bäume und Felsen bzw. Unterwuchs gezeichnet. */
+const FAR_RANGE = 250;
+const NEAR_RANGE = 90;
+
 /** Mehrere einfache Formen zu einer Geometrie verschmelzen. */
 function merge(parts) {
   return mergeGeometries(parts.map((g) => (g.index ? g.toNonIndexed() : g)));
@@ -113,15 +119,39 @@ function pickKind(x, z, h, roll) {
   return roll < 0.88 ? 'fir' : 'oak';
 }
 
+/** Merkt sich Kreise in einem Raster, damit die Abstandsprüfung auch bei Tausenden schnell ist. */
+function circleGrid(size = 4) {
+  const cells = new Map();
+  return {
+    add(c) {
+      const key = `${Math.floor(c.x / size)},${Math.floor(c.z / size)}`;
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(c);
+    },
+    isFree(x, z, gap) {
+      const cx = Math.floor(x / size);
+      const cz = Math.floor(z / size);
+      for (let i = cx - 1; i <= cx + 1; i++) {
+        for (let j = cz - 1; j <= cz + 1; j++) {
+          const list = cells.get(`${i},${j}`);
+          if (list?.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + gap)) return false;
+        }
+      }
+      return true;
+    },
+  };
+}
+
 /**
  * Baut Bäume, Felsen und Unterwuchs im Toy-Stil (klare Formen, flache Farben) als InstancedMesh:
- * pro Art ein Draw-Call statt eines Meshes je Pflanze. Die Platzierung ist seed-basiert,
+ * pro Art und Kachel ein Draw-Call statt eines Meshes je Pflanze. Die Platzierung ist seed-basiert,
  * gleicher Seed ergibt dieselbe Welt. Bäume stehen in Wäldchen mit Lichtungen dazwischen.
  * Liefert zusätzlich Kreis-Kollider in der XZ-Ebene (nur Bäume und Felsen).
  * @param {object} opts
  * @param {number} [opts.seed=1]
  * @param {{ x: number, z: number, radius: number }[]} [opts.keepClear] Bereiche ohne Props
- * @returns {{ group: THREE.Group, colliders: Circle[] }}
+ * @returns {{ group: THREE.Group, colliders: Circle[],
+ *   update: (focus: { x: number, z: number }) => void }} update blendet ferne Kacheln aus
  */
 export function createProps({ seed = 1, keepClear = [] } = {}) {
   const rand = seededRandom(seed);
@@ -132,7 +162,11 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
 
   const isClear = (x, z, margin) =>
     keepClear.some((c) => Math.hypot(x - c.x, z - c.z) < c.radius + margin);
-  const isFree = (x, z, gap) => !colliders.some((c) => Math.hypot(x - c.x, z - c.z) < c.r + gap);
+  const grid = circleGrid();
+  const block = (c) => {
+    colliders.push(c);
+    grid.add(c);
+  };
   const spot = () => [(rand() * 2 - 1) * (HALF_SIZE - 3), (rand() * 2 - 1) * (HALF_SIZE - 3)];
   const forestAt = (x, z) => fbm(x * 0.04 + 3, z * 0.04 + 11);
 
@@ -142,7 +176,7 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
 
   // Platzierung: Die Reihenfolge der Zufallsaufrufe bestimmt die Welt und bleibt fest.
   let treeCount = 0;
-  for (let attempts = 0; treeCount < 460 && attempts < 20000; attempts++) {
+  for (let attempts = 0; treeCount < 3600 && attempts < 120000; attempts++) {
     const [x, z] = spot();
     const roll = rand();
     const size = rand();
@@ -153,24 +187,25 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
     if (isClear(x, z, 1.2) || isWaterAt(x, z) || isPathAt(x, z, 1.5)) continue;
     const y = heightAt(x, z);
     // Nicht am Strand, nicht über der Baumgrenze, nicht an Steilhängen.
-    if (y < WATER_LEVEL + 1 || y > 13) continue;
+    if (y < WATER_LEVEL + 1 || y > 15) continue;
     if (Math.abs(heightAt(x + 1, z) - heightAt(x - 1, z)) > 0.8) continue;
-    if (!isFree(x, z, 1.3)) continue;
+    if (!grid.isFree(x, z, 1.3)) continue;
     const name = pickKind(x, z, y, roll);
     const kind = kinds[name];
     const s = 0.75 + size * 0.6;
     trees[name].push({ x, y: y - 0.05, z, s, turn, color: kind.colors[Math.floor(tone * 4)] });
-    colliders.push({ x, z, r: kind.radius * s });
+    block({ x, z, r: kind.radius * s });
     treeCount += 1;
   }
 
-  for (let attempts = 0; rocks.length < 130 && attempts < 8000; attempts++) {
+  for (let attempts = 0; rocks.length < 900 && attempts < 40000; attempts++) {
     const [x, z] = spot();
     const s = 0.5 + rand() * 0.9;
     const turn = rand() * Math.PI * 2;
     const tilt = rand() * 0.4;
     const tone = rand();
-    if (isClear(x, z, 1) || isWaterAt(x, z) || isPathAt(x, z, 1) || !isFree(x, z, 0.5)) continue;
+    if (isClear(x, z, 1) || isWaterAt(x, z) || isPathAt(x, z, 1) || !grid.isFree(x, z, 0.5))
+      continue;
     rocks.push({
       x,
       y: heightAt(x, z) + 0.12 * s,
@@ -180,7 +215,7 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
       tilt,
       color: ['#8a8f99', '#97948c', '#7c838c', '#8b9385'][Math.floor(tone * 4)],
     });
-    colliders.push({ x, z, r: 0.7 * s });
+    block({ x, z, r: 0.7 * s });
   }
 
   // Unterwuchs ohne Kollision: Büsche und Farne am Waldrand, Schilf am Ufer.
@@ -197,10 +232,10 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
     }
     return list;
   };
-  const dry = (y) => y > WATER_LEVEL + 1 && y < 11;
-  const bushes = scatter(550, (x, z, y) => dry(y) && forestAt(x, z) > 0.48);
-  const ferns = scatter(800, (x, z, y) => dry(y) && forestAt(x, z) > 0.55);
-  const reeds = scatter(900, (x, z, y) => y > WATER_LEVEL - 0.35 && y < WATER_LEVEL + 0.45);
+  const dry = (y) => y > WATER_LEVEL + 1 && y < 13;
+  const bushes = scatter(3500, (x, z, y) => dry(y) && forestAt(x, z) > 0.48);
+  const ferns = scatter(5000, (x, z, y) => dry(y) && forestAt(x, z) > 0.55);
+  const reeds = scatter(2500, (x, z, y) => y > WATER_LEVEL - 0.35 && y < WATER_LEVEL + 0.45);
 
   const matrix = new THREE.Matrix4();
   const pos = new THREE.Vector3();
@@ -209,8 +244,11 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
   const euler = new THREE.Euler();
   const color = new THREE.Color();
 
+  /** @type {{ mesh: THREE.InstancedMesh, x: number, z: number, range: number }[]} */
+  const tiles = [];
+
   /** Alle Instanzen einer Form; Farbe je Instanz, daher Material in Weiß oder fest. */
-  const add = (geometry, items, { base = '#ffffff', colorOf, wind, shadow = true } = {}) => {
+  const add = (geometry, items, { base = '#ffffff', colorOf, wind, shadow = true, range } = {}) => {
     if (!items.length) return;
     const material = new THREE.MeshStandardMaterial({
       color: base,
@@ -219,17 +257,32 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
       side: THREE.DoubleSide,
     });
     if (wind) addWind(material, wind);
-    const mesh = new THREE.InstancedMesh(geometry, material, items.length);
-    items.forEach((it, i) => {
-      pos.set(it.x, it.y, it.z);
-      quat.setFromEuler(euler.set(it.tilt ?? 0, it.turn, it.tilt ?? 0));
-      scale.setScalar(it.s);
-      mesh.setMatrixAt(i, matrix.compose(pos, quat, scale));
-      if (colorOf) mesh.setColorAt(i, color.set(colorOf(it)));
-    });
-    mesh.castShadow = shadow;
-    mesh.receiveShadow = true;
-    group.add(mesh);
+    const byTile = new Map();
+    for (const it of items) {
+      const key = `${Math.floor(it.x / TILE)},${Math.floor(it.z / TILE)}`;
+      if (!byTile.has(key)) byTile.set(key, []);
+      byTile.get(key).push(it);
+    }
+    for (const list of byTile.values()) {
+      const mesh = new THREE.InstancedMesh(geometry, material, list.length);
+      list.forEach((it, i) => {
+        pos.set(it.x, it.y, it.z);
+        quat.setFromEuler(euler.set(it.tilt ?? 0, it.turn, it.tilt ?? 0));
+        scale.setScalar(it.s);
+        mesh.setMatrixAt(i, matrix.compose(pos, quat, scale));
+        if (colorOf) mesh.setColorAt(i, color.set(colorOf(it)));
+      });
+      mesh.castShadow = shadow;
+      mesh.receiveShadow = true;
+      mesh.computeBoundingSphere();
+      group.add(mesh);
+      tiles.push({
+        mesh,
+        x: (Math.floor(list[0].x / TILE) + 0.5) * TILE,
+        z: (Math.floor(list[0].z / TILE) + 0.5) * TILE,
+        range: range ?? FAR_RANGE,
+      });
+    }
   };
 
   for (const [name, kind] of Object.entries(kinds)) {
@@ -256,6 +309,7 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
   add(bushGeo, bushes, {
     colorOf: (b) => bushColors[Math.floor(b.tone * 4)],
     wind: { strength: 0.05, base: 0.15 },
+    range: NEAR_RANGE,
   });
 
   // Farn: sieben flache Wedel im Kreis.
@@ -278,6 +332,7 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
     colorOf: (f) => (f.tone < 0.5 ? '#4f8f36' : '#67a23c'),
     wind: { strength: 0.12 },
     shadow: false,
+    range: NEAR_RANGE,
   });
 
   // Schilf: schlanke Halme.
@@ -294,7 +349,15 @@ export function createProps({ seed = 1, keepClear = [] } = {}) {
     colorOf: (r) => (r.tone < 0.5 ? '#8f9a45' : '#a8a055'),
     wind: { strength: 0.12 },
     shadow: false,
+    range: NEAR_RANGE,
   });
 
-  return { group, colliders };
+  const update = (focus) => {
+    const reach = (TILE * Math.SQRT2) / 2;
+    for (const t of tiles) {
+      t.mesh.visible = Math.hypot(t.x - focus.x, t.z - focus.z) - reach < t.range;
+    }
+  };
+
+  return { group, colliders, update };
 }

@@ -1,13 +1,10 @@
 import * as THREE from 'three';
-import {
-  createTerrainMesh,
-  createWaterMesh,
-  heightAt,
-  isWaterAt,
-  VILLAGE_CENTER,
-  HARBOR_CENTER,
-} from './Terrain.js';
+import { createWaterMesh, heightAt, isWaterAt, VILLAGE_CENTER, HARBOR_CENTER } from './Terrain.js';
 import { createProps } from './Props.js';
+import { TerrainTiles } from './TerrainTiles.js';
+import { ColliderWindow } from './ColliderWindow.js';
+import { Waystone, waystoneFlag } from './Waystone.js';
+import { buildLandmarks } from './Landmarks.js';
 import { Grass } from './Grass.js';
 import { Wildlife } from './Wildlife.js';
 import { Chest } from './Chest.js';
@@ -45,7 +42,8 @@ export class Level {
     this.state = state;
     this.enemyData = enemyData;
 
-    this.root.add(createTerrainMesh(200));
+    this.terrain = new TerrainTiles();
+    this.root.add(this.terrain.group);
     this.root.add(createWaterMesh());
     this.isWater = isWaterAt;
 
@@ -59,15 +57,30 @@ export class Level {
       ...world.chests.map((c) => ({ x: c.x, z: c.z, radius: 3 })),
       ...world.pickups.map((p) => ({ x: p.x, z: p.z, radius: 2 })),
       ...world.enemies.map((e) => ({ x: e.x, z: e.z, radius: 3 })),
+      ...world.waystones.map((w) => ({ x: w.x, z: w.z, radius: 4 })),
+      ...world.landmarks.map((l) => ({ x: l.x, z: l.z, radius: 13 })),
     ];
     const props = createProps({ seed: 7, keepClear });
     this.root.add(props.group);
-    this.colliders = [...props.colliders];
+    this.updateProps = props.update;
+    this.window = new ColliderWindow();
+    this.window.add(props.colliders);
+    /** Hindernisse in der Nähe der Figur, siehe focus(). */
+    this.colliders = this.window.active;
 
     const village = buildVillage(this.root, VILLAGE_CENTER, heightAt);
-    this.colliders.push(...village.colliders);
+    this.window.add(village.colliders);
     const harbor = buildVillage(this.root, HARBOR_CENTER, heightAt);
-    this.colliders.push(...harbor.colliders);
+    this.window.add(harbor.colliders);
+
+    const landmarks = buildLandmarks(world.landmarks, heightAt);
+    this.root.add(landmarks.group);
+    this.window.add(landmarks.colliders);
+
+    this.waystones = world.waystones.map(
+      (w) => new Waystone({ ...w, scene: this.root, groundAt: heightAt }),
+    );
+    this.window.add(this.waystones.map((w) => w.collider));
 
     this.villages = [village, harbor];
 
@@ -126,12 +139,22 @@ export class Level {
     this.entrances = dungeons.map((d) => {
       const built = buildEntrance(d.entrance, heightAt);
       this.root.add(built.group);
-      this.colliders.push(...built.colliders);
+      this.window.add(built.colliders);
       return { id: d.id, label: d.enterLabel, ...built.door };
     });
 
     this.spawn = { x: SPAWN.x, z: SPAWN.z, groundY: heightAt(SPAWN.x, SPAWN.z) };
     this.restoreWorld();
+  }
+
+  /**
+   * Gelände, Bewuchs und Hindernisse auf die Umgebung der Figur einstellen.
+   * @param {{ x: number, z: number }} position
+   */
+  focus(position) {
+    this.window.update(position);
+    this.terrain.update(position);
+    this.updateProps(position);
   }
 
   /** Gegner, Truhen und Pilze/Erz entsprechend den Weltflags setzen (nach Laden). */
@@ -149,11 +172,14 @@ export class Level {
     for (const pickup of this.pickups) {
       pickup.mesh.visible = !this.state.world.get(`taken:${pickup.id}`);
     }
+    for (const stone of this.waystones) {
+      stone.setActive(Boolean(this.state.world.get(waystoneFlag(stone.id))));
+    }
   }
 
   /**
    * Alle Dinge, mit denen der Spieler per E etwas tun kann.
-   * @returns {{ kind: 'entrance'|'npc'|'chest'|'pickup', id: string, x: number, z: number, reach: number, ref: any }[]}
+   * @returns {{ kind: 'entrance'|'npc'|'chest'|'pickup'|'waystone', id: string, x: number, z: number, reach: number, ref: any }[]}
    */
   interactables() {
     return [
@@ -166,6 +192,14 @@ export class Level {
         ref: e,
       })),
       ...this.npcs.map((n) => ({ kind: 'npc', id: n.id, x: n.x, z: n.z, reach: 2.6, ref: n })),
+      ...this.waystones.map((w) => ({
+        kind: 'waystone',
+        id: w.id,
+        x: w.x,
+        z: w.z,
+        reach: 2.4,
+        ref: w,
+      })),
       ...this.chests.map((c) => ({ kind: 'chest', id: c.id, x: c.x, z: c.z, reach: 2.2, ref: c })),
       ...this.pickups
         .filter((p) => p.mesh.visible)

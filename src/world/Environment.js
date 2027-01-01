@@ -3,7 +3,7 @@ import { Sky } from './Sky.js';
 
 /** Dunst auf der Insel: beginnt kurz hinter der Figur und schluckt die Ferne. */
 const HAZE_NEAR = 22;
-const HAZE_FAR = 210;
+const HAZE_FAR = 300;
 
 /**
  * Grundausstattung der Szene: Himmel, Nebel und Licht. Das Gelände kommt aus Level.js.

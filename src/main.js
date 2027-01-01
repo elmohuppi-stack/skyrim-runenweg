@@ -11,9 +11,11 @@ import {
   VILLAGE_CENTER,
   VILLAGE_RADIUS,
   HARBOR_CENTER,
+  coastRadiusAt,
 } from './world/Terrain.js';
 import { drawWorldMap } from './ui/WorldMap.js';
 import { Level } from './world/Level.js';
+import { waystoneFlag, WAYSTONE_REVEAL } from './world/Waystone.js';
 import { Dungeon } from './dungeons/Dungeon.js';
 import { pullLever, unlockDoor, takeKey } from './dungeons/DungeonRules.js';
 import { loadCharacterModels } from './characters/CharacterModels.js';
@@ -54,6 +56,8 @@ import dungeonData from './data/dungeons.json';
 
 const RESPAWN_DELAY = 2.5;
 const ENEMY_NEAR_RANGE = 6;
+/** Ist ein Gegner näher, kann man nicht per Wegstein fliehen. */
+const NO_TRAVEL_RANGE = 18;
 const AUTOSAVE_INTERVAL = 120;
 /** Dauer der Abblendung beim Betreten und Verlassen eines Dungeons. */
 const TRAVEL_TIME = 0.6;
@@ -234,6 +238,7 @@ async function boot() {
     area.root.visible = false;
     area = next;
     area.root.visible = true;
+    if (area === level) level.focus(to);
     arrows.clear();
     combat.reset();
     target = null;
@@ -549,8 +554,43 @@ async function boot() {
     showInventory();
   };
 
+  const activeStones = () => level.waystones.filter((w) => state.world.get(waystoneFlag(w.id)));
+
+  /** Wegstein berührt: beim ersten Mal erwecken, danach die Reiseziele zeigen. */
+  const useWaystone = (stone) => {
+    if (state.world.get(waystoneFlag(stone.id))) {
+      openTab('map');
+      return;
+    }
+    state.world.set(waystoneFlag(stone.id), true);
+    stone.setActive(true);
+    state.exploration.reveal(stone.x, stone.z, WAYSTONE_REVEAL);
+    bus.emit('dungeon:lever');
+    toast(`Wegstein „${stone.name}“ erwacht`);
+  };
+
+  const warp = (id) => {
+    const stone = activeStones().find((w) => w.id === id);
+    if (!stone || dead || travel) return;
+    if (inDungeon()) {
+      toast('Von hier unten reicht der Wegstein nicht.');
+      return;
+    }
+    const p = player.position;
+    const danger = level.enemies.some(
+      (e) => e.alive && Math.hypot(e.x - p.x, e.z - p.z) < NO_TRAVEL_RANGE,
+    );
+    if (danger) {
+      toast('Nicht, solange Gegner in der Nähe sind.');
+      return;
+    }
+    closeUi();
+    // Südlich vor dem Stein ankommen, Blick auf ihn.
+    startTravel(() => moveTo(level, { x: stone.x, z: stone.z + 1.8, yaw: Math.PI }));
+  };
+
   const showMap = () => {
-    ui.map();
+    ui.map(activeStones());
     // In einem Dungeon zeigt die Karte die Figur am Eingang.
     const at = inDungeon() ? level.entrances.find((e) => e.id === area.id) : player;
     const places = [
@@ -567,6 +607,7 @@ async function boot() {
         z: r.z,
         label: r.name,
       })),
+      ...activeStones().map((w) => ({ x: w.x, z: w.z, label: '' })),
     ];
     drawWorldMap(document.getElementById('map-canvas'), {
       exploration: state.exploration,
@@ -691,6 +732,9 @@ async function boot() {
 
   ui.onAction = (action, data) => {
     switch (action) {
+      case 'warp':
+        warp(data.id);
+        break;
       case 'choose':
         chooseDialog(Number(data.index));
         break;
@@ -777,6 +821,8 @@ async function boot() {
         return sealed(it.ref) ? 'E  Versiegelte Truhe' : 'E  Truhe öffnen';
       case 'entrance':
         return `E  ${it.ref.label}`;
+      case 'waystone':
+        return state.world.get(waystoneFlag(it.id)) ? 'E  Reisen' : 'E  Wegstein erwecken';
       case 'exit':
         return `E  ${it.ref.def.leaveLabel}`;
       case 'lever':
@@ -798,6 +844,7 @@ async function boot() {
       entrance: () => startTravel(() => enterDungeon(it.id)),
       exit: () => startTravel(leaveDungeon),
       key: () => collectKey(it.ref),
+      waystone: () => useWaystone(it.ref),
       lever: () => useLever(it.ref),
       door: () => useDoor(it.ref),
     };
@@ -889,6 +936,7 @@ async function boot() {
     player.respawn(level.spawn, state.skills.maxHp());
   }
   syncLoadout();
+  if (!inDungeon()) level.focus(player.position);
   if (savedPlayer) toast('Spielstand geladen');
   else if (loadFailed) toast('Kein Spielstand gefunden');
 
@@ -918,6 +966,7 @@ async function boot() {
           ranged: player.loadout.ranged,
         });
         if (!dead) tpCam.turn(turnInput(input), dt);
+        if (!inDungeon()) level.focus(player.position);
         player.update(dt, {
           target,
           cameraYaw: tpCam.yaw,
@@ -1003,7 +1052,11 @@ async function boot() {
           indoors: cave,
           coast: inDungeon()
             ? 0
-            : THREE.MathUtils.smoothstep(Math.hypot(player.x, player.z), 55, 90),
+            : THREE.MathUtils.smoothstep(
+                Math.hypot(player.x, player.z) - coastRadiusAt(player.x, player.z),
+                -25,
+                10,
+              ),
         });
       hud.setClock(dayCycle.clockText());
       // Die Umgebung der Figur wird aufgedeckt (Nebel des Unentdeckten).
